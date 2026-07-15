@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pose detection demo</title>
+<style>
+  :root { --bg:#14161a; --card:#1e2127; --line:#2c313a; --txt:#e6e8ec;
+          --muted:#9aa3af; --accent:#3b82f6; --accent2:#22c55e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg);
+         color:var(--txt); line-height:1.5; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+  .card { background:var(--card); border:1px solid var(--line);
+          border-radius:12px; padding:18px; margin-bottom:16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+  select, input[type=file] { width:100%; padding:9px; border-radius:8px;
+          border:1px solid var(--line); background:var(--bg); color:var(--txt); }
+  .row { display:flex; gap:16px; flex-wrap:wrap; }
+  .row > div { flex:1; min-width:200px; }
+  .radios { display:flex; gap:16px; margin:6px 0; }
+  .radios label { display:flex; align-items:center; gap:6px; color:var(--txt);
+          margin:0; font-size:14px; cursor:pointer; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px;
+          padding:10px 18px; font-size:14px; cursor:pointer; margin-top:14px; }
+  button.secondary { background:transparent; border:1px solid var(--line);
+          color:var(--txt); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .hint { font-size:13px; color:var(--muted); margin:8px 0; }
+  canvas, #stream { max-width:100%; height:auto; border-radius:10px;
+          border:1px solid var(--line); display:block; }
+  .hidden { display:none; }
+  .err { color:#f87171; font-size:14px; margin-top:10px; }
+  .zonecount { font-size:13px; color:var(--accent2); margin-top:8px; }
+  .step { font-size:12px; text-transform:uppercase; letter-spacing:.05em;
+          color:var(--muted); margin-bottom:10px; }
+  .loghead { margin:16px 0 8px; font-size:14px; font-weight:500; }
+  .loghint { color:var(--muted); font-size:12px; font-weight:400;
+          margin-left:8px; }
+  .flaglog { max-height:220px; overflow-y:auto; border:1px solid var(--line);
+          border-radius:8px; background:var(--bg); }
+  .logrow { display:flex; align-items:center; gap:10px; padding:7px 12px;
+          border-bottom:1px solid var(--line); font-size:13px; }
+  .logrow:last-child { border-bottom:0; }
+  .logrow .t { color:var(--muted); font-variant-numeric:tabular-nums; }
+  .logrow .id { color:var(--txt); }
+  .badge { font-size:11px; font-weight:500; padding:2px 8px; border-radius:20px; }
+  .badge.CONCEAL { background:#4a0f14; color:#fb7185; font-weight:500; }
+  .badge.HIGH { background:#3b1113; color:#f87171; }
+  .badge.MEDIUM { background:#3a2a08; color:#fbbf24; }
+  .badge.WATCH { background:#0e2f33; color:#22d3ee; }
+  .logrow a { margin-left:auto; color:var(--accent); text-decoration:none;
+          font-size:12px; }
+  .logempty { padding:14px; color:var(--muted); font-size:13px; }
+  .fpsrow { margin:14px 0 4px; font-size:14px; }
+  .fpsrow label { display:inline; color:var(--txt); }
+  .fpsrow b { color:var(--accent2); }
+  .fpsrow input[type=range] { width:100%; margin:8px 0 2px; accent-color:var(--accent); }
+  .fpshint { color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Pose detection demo</h1>
+  <p class="sub">Flags activity near merchandise for <b>human review</b> — a
+     decision-support cue, not proof of theft.</p>
+
+  <!-- STEP 1: source + quality -->
+  <div class="card" id="cardConfig">
+    <div class="step">Step 1 — choose source</div>
+    <div class="row">
+      <div>
+        <label>Quality mode</label>
+        <select id="preset">
+          {% for key, p in presets.items() %}
+          <option value="{{ key }}" {% if key=='2' %}selected{% endif %}>
+            {{ p.name }} — {{ p.desc }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Video source</label>
+        <div class="radios">
+          <label><input type="radio" name="src" value="file" checked> Upload video</label>
+          <label><input type="radio" name="src" value="webcam"> Use webcam</label>
+        </div>
+        <input type="file" id="video" accept="video/*">
+      </div>
+    </div>
+    <label style="margin-top:14px">
+      <input type="checkbox" id="usebags" checked> Detect bags / backpacks
+    </label>
+    <label style="margin-top:8px">
+      <input type="checkbox" id="autozone"> Skip drawing — watch the whole frame (auto)
+    </label>
+    <p class="hint">Auto mode needs no setup but flags more false positives.
+       Drawing shelf zones gives cleaner results.</p>
+    <div>
+      <button id="loadBtn">Load source →</button>
+    </div>
+    <div class="err hidden" id="loadErr"></div>
+  </div>
+
+  <!-- STEP 2: draw zones -->
+  <div class="card hidden" id="cardZones">
+    <div class="step">Step 2 — draw shelf zones</div>
+    <p class="hint">Click and drag on the frame to box each shelf area.
+       You can draw several. These are where "reaching for merchandise" is detected.</p>
+    <canvas id="canvas"></canvas>
+    <div class="zonecount" id="zoneCount">0 zones drawn</div>
+    <button id="startBtn">Start detection →</button>
+    <button class="secondary" id="clearBtn">Clear zones</button>
+    <button class="secondary" id="wholeBtn">Use whole frame instead</button>
+  </div>
+
+  <!-- STEP 3: live stream -->
+  <div class="card hidden" id="cardStream">
+    <div class="step">Step 3 — live review feed</div>
+    <img id="stream" alt="detection stream">
+    <div class="fpsrow">
+      <label>Processing speed: <b id="fpsval">max</b></label>
+      <input type="range" id="fps" min="0" max="15" step="1" value="0">
+      <span class="fpshint">lower = lighter load (good for weak PCs), less precise timing</span>
+    </div>
+    <div class="loghead">Review queue <span id="logcount">(0)</span>
+      <span class="loghint">cues for a person to review — saved to flags/flags.csv</span></div>
+    <div id="flaglog" class="flaglog">
+      <div class="logempty">Nothing flagged for review yet…</div>
+    </div>
+    <button class="secondary" id="resetBtn">← Start over</button>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let scale = 1, zones = [], baseImg = null;
+
+// toggle file input vs webcam
+document.querySelectorAll('input[name=src]').forEach(r =>
+  r.addEventListener('change', () => {
+    $('video').classList.toggle('hidden', document.querySelector('input[name=src]:checked').value === 'webcam');
+  }));
+
+// STEP 1 -> load first frame
+$('loadBtn').addEventListener('click', async () => {
+  $('loadErr').classList.add('hidden');
+  const srcType = document.querySelector('input[name=src]:checked').value;
+  const fd = new FormData();
+  fd.append('preset', $('preset').value);
+  fd.append('use_bags', $('usebags').checked ? '1' : '0');
+  fd.append('src_type', srcType);
+  if (srcType === 'file') {
+    if (!$('video').files.length) { showErr('Choose a video file first.'); return; }
+    fd.append('video', $('video').files[0]);
+  }
+  $('loadBtn').disabled = true; $('loadBtn').textContent = 'Loading…';
+  try {
+    const res = await fetch('/setup', { method:'POST', body: fd });
+    const data = await res.json();
+    if (!data.ok) { showErr(data.error); return; }
+    if ($('autozone').checked) {
+      startDetection([[0, 0, data.w, data.h]]);   // whole frame, skip step 2
+    } else {
+      setupCanvas(data);
+    }
+  } catch (e) { showErr('Something went wrong loading the source.'); }
+  finally { $('loadBtn').disabled = false; $('loadBtn').textContent = 'Load source →'; }
+});
+
+function showErr(msg){ $('loadErr').textContent = msg; $('loadErr').classList.remove('hidden'); }
+
+function setupCanvas(data){
+  const cv = $('canvas');
+  cv.width = data.w; cv.height = data.h;
+  baseImg = new Image();
+  baseImg.onload = () => { redraw(); };
+  baseImg.src = 'data:image/jpeg;base64,' + data.image;
+  zones = []; updateZoneCount();
+  $('cardConfig').classList.add('hidden');
+  $('cardZones').classList.remove('hidden');
+}
+
+// zone drawing
+const cv = $('canvas'), ctx = cv.getContext('2d');
+let drawing = false, sx = 0, sy = 0;
+function toNative(e){
+  const rect = cv.getBoundingClientRect();
+  return [ Math.round((e.clientX - rect.left) * (cv.width / rect.width)),
+           Math.round((e.clientY - rect.top)  * (cv.height / rect.height)) ];
+}
+cv.addEventListener('mousedown', e => { drawing = true; [sx, sy] = toNative(e); });
+cv.addEventListener('mousemove', e => {
+  if (!drawing) return;
+  const [x, y] = toNative(e);
+  redraw();
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3;
+  ctx.strokeRect(sx, sy, x - sx, y - sy);
+});
+cv.addEventListener('mouseup', e => {
+  if (!drawing) return; drawing = false;
+  const [x, y] = toNative(e);
+  const z = [Math.min(sx,x), Math.min(sy,y), Math.max(sx,x), Math.max(sy,y)];
+  if (Math.abs(z[2]-z[0]) > 8 && Math.abs(z[3]-z[1]) > 8) zones.push(z);
+  redraw(); updateZoneCount();
+});
+function redraw(){
+  ctx.drawImage(baseImg, 0, 0);
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3;
+  zones.forEach(z => ctx.strokeRect(z[0], z[1], z[2]-z[0], z[3]-z[1]));
+}
+function updateZoneCount(){ $('zoneCount').textContent = zones.length + ' zones drawn'; }
+$('clearBtn').addEventListener('click', () => { zones = []; redraw(); updateZoneCount(); });
+
+// start detection with a given list of zones (drawn or whole-frame)
+async function startDetection(zoneList){
+  await fetch('/start', { method:'POST', headers:{'Content-Type':'application/json'},
+                          body: JSON.stringify({ zones: zoneList, fps: +$('fps').value }) });
+  $('cardConfig').classList.add('hidden');
+  $('cardZones').classList.add('hidden');
+  $('cardStream').classList.remove('hidden');
+  $('stream').src = '/video_feed?' + Date.now();
+  startFlagPolling();
+}
+$('startBtn').addEventListener('click', () => startDetection(zones));
+$('wholeBtn').addEventListener('click', () => startDetection([[0, 0, cv.width, cv.height]]));
+
+// FPS slider: 0 = max speed, otherwise cap processing to N fps (live)
+function fpsLabel(v){ return v === 0 ? 'max' : v + ' fps'; }
+$('fps').addEventListener('input', () => {
+  const v = +$('fps').value;
+  $('fpsval').textContent = fpsLabel(v);
+  fetch('/set_fps', { method:'POST', headers:{'Content-Type':'application/json'},
+                      body: JSON.stringify({ fps: v }) });
+});
+
+// poll the flag log and render it (newest first)
+let flagTimer = null;
+function startFlagPolling(){
+  if (flagTimer) clearInterval(flagTimer);
+  flagTimer = setInterval(refreshFlags, 1000);
+}
+async function refreshFlags(){
+  let events;
+  try { events = await (await fetch('/flags')).json(); } catch (e) { return; }
+  $('logcount').textContent = '(' + events.length + ')';
+  const log = $('flaglog');
+  if (!events.length){ log.innerHTML = '<div class="logempty">No flags yet…</div>'; return; }
+  log.innerHTML = events.slice().reverse().map(ev => `
+    <div class="logrow">
+      <span class="t">${ev.time.split(' ')[1]}</span>
+      <span class="badge ${ev.level}">${ev.level}</span>
+      <span class="id">person ${ev.id} — ${ev.detail}</span>
+      <a href="/snapshot/${ev.snapshot}" target="_blank">snapshot ↗</a>
+    </div>`).join('');
+}
+
+$('resetBtn').addEventListener('click', () => location.reload());
+</script>
+</body>
+</html>

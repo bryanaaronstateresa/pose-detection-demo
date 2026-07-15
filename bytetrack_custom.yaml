@@ -1,0 +1,13 @@
+# ByteTrack config tuned for retail cameras (based on the ultralytics default).
+# Goal: keep a person's track ID alive through occlusion (walking behind a
+# shelf / another shopper). An ID switch resets ALL per-person detector state
+# (reach history, concealment dwell, cooldowns), causing missed and duplicate
+# flags — so we trade a little extra memory for much stickier IDs.
+
+tracker_type: bytetrack
+track_high_thresh: 0.25
+track_low_thresh: 0.1
+new_track_thresh: 0.35 # raised from 0.25: don't spawn junk IDs off weak detections
+track_buffer: 90 # raised from 30: keep lost tracks ~3s at 30fps (occlusion survival)
+match_thresh: 0.8
+fuse_score: True

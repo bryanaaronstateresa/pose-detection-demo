@@ -1,0 +1,11 @@
+eval run 2026-07-10 16:10:42
+device=cpu fp16=off preset=1 torch=2.12.1+cpu ultralytics=8.4.90
+knobs: KP_CONF=0.3 SMOOTH_ALPHA=0.55 TOUCH_MIN=0.25 CONCEAL_DWELL=0.6 CONCEAL_WINDOW=4.0 FLAG_COOLDOWN=3.0 SHELF_MARGIN_BH=0.055 TORSO_MARGIN_BH=0.055 HELD_MARGIN_BH=0.055 BAG_MARGIN_BH=0.065
+
+gemini_generated_video_EC70A230.MP4  (40 frames @ 23.8 proc-fps)
+  windows: 0  hits: 0  misses: 0
+  flags: 0  in-window: 0  false-positives: 0  (watch: 0)
+
+====================================================
+TOTAL  precision: 1.00  (0/0 flags in-window)
+       recall:    1.00  (0/0 windows hit)
